@@ -1,0 +1,154 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Strategy Tester | Replay Desk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2f7;color:#292333;font:15px/1.5 Inter,"Segoe UI",sans-serif}header{background:#251e31;color:white;padding:17px max(4vw,16px);display:flex;align-items:center;gap:28px}header a{color:#ddc8ff}main{max-width:1200px;margin:auto;padding:24px 16px}h1{letter-spacing:-1.5px;font-size:36px;margin:0 0 16px}h2{font-size:18px;margin:0 0 12px}section{background:white;padding:20px;border:1px solid #ded8e6;border-radius:12px;margin-bottom:12px}label{display:grid;font-size:13px;color:#564e60;gap:4px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}input,select,button{font:inherit;padding:7px 9px;border:1px solid #c9bed3;border-radius:6px;background:white;min-width:0;color:inherit}button{cursor:pointer}button:disabled{opacity:.6}#run{background:#563a79;color:white;padding:10px 24px}.rule,.grouphead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.rule input{width:64px}.grouphead h2{margin:0 auto 0 0}output,summary{display:block;padding:9px 0}summary{cursor:pointer;display:list-item}small{color:#60576a}#stats{font-weight:600;background:#eee6fb;padding:14px;border-radius:8px}#status{color:#633d71}pre{white-space:pre-wrap;overflow-wrap:anywhere}#ledger details{border-top:1px solid #ded8e6;padding:4px 0}
+#tradeViewer{width:min(1100px,94vw);max-height:90vh;box-sizing:border-box;border:1px solid #cabed8;border-radius:14px;color:#292333;padding:20px}
+#tradeViewer::backdrop{background:#201a2bc9}.viewerHead,.ledgerRow{display:flex;align-items:center;justify-content:space-between;gap:12px}.ledgerRow{border-top:1px solid #ded8e6;padding:8px 0;flex-wrap:wrap}.ledgerRow details{min-width:0}#ledger .ledgerRow details{border:0}.ledgerRow button{color:#553878;background:#f1eafa}
+</style>
+<header><strong>Replay Desk</strong><a href="/">Manual replay</a></header><main><h1>Strategy tester</h1><form id="form"><section><h2>AUD/USD backtest</h2><div class="grid" id="settings"></div></section><section><label>Strategy input<select id="mode"><option value="builder">Visual builder</option><option value="pine">Pine code</option></select></label><div id="editor" hidden><label for="source">Pine v6 entry rules</label><textarea id="source" spellcheck="false" rows="16" style="width:100%;box-sizing:border-box;background:#241e2e;color:#eee2ff;padding:14px;border-radius:8px;font:14px/1.5 Consolas,monospace"></textarea><details><summary>Supported syntax and fills</summary>Use a version 6 header, strategy("title"), close, named ta.ema(close, length) or ta.sma(close, length) series, comparisons, ta.crossover and ta.crossunder. Combine up to 12 comparisons using all and or all or. Each direction supports one if block with one indented strategy.entry call. Define stops, targets, size and costs under Execution. Replay Desk seeds EMA with an SMA and holds one position until exit. Results use Replay Desk fill rules.</details><p id="codeError" role="alert" style="color:#952d44"></p></div></section><section id="long"></section><section id="short"></section><section><h2>Execution</h2><div class="grid" id="costs"></div><p><small>Signals use completed candles. Orders fill at the next available minute open. Stops and targets are measured from the fill. A zero distance disables that exit. One position at a time.</small></p><button id="run">Run backtest</button></section></form><p role="status" id="status"></p><section hidden id="result"><h2>Test result</h2><p id="stats"></p><p id="diagnostics"></p><details><summary>Run settings and data versions</summary><pre id="audit"></pre></details><h2>Trade ledger</h2><div id="ledger"></div><button id="more" hidden>Show more trades</button></section></main><dialog id="tradeViewer" aria-labelledby="viewerTitle"><div class="viewerHead"><h2 id="viewerTitle"></h2><button id="viewerClose" type="button" autofocus>Back to ledger</button></div><div id="viewerBody" aria-live="polite"></div></dialog>
+<script>/* SHARED_PINE_COMPILER */
+const $=id=>document.getElementById(id);
+function element(tag,text){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
+function select(items){const node=element('select');for(const value of items)node.add(new Option(value,value));return node}
+function field(parent,id,title,control){const label=element('label',title);control.id=id;label.append(control);$(parent).append(label)}
+function number(parent,id,title,value,min=0,step='any'){const n=element('input');Object.assign(n,{type:'number',value,min,step,required:true});field(parent,id,title,n)}
+for(const id of ['from','to']){const n=element('input');n.type='date';n.required=true;field('settings',id,id==='from'?'Start date':'End date',n)}
+field('settings','minutes','Signal timeframe (min)',select([1,5,15,30,60]));$('minutes').value='5';
+number('settings','balance','Starting balance (USD)',10000,.01);
+for(const [id,label,value] of [['units','Position size (AUD)',1000],['sl','Stop (pips)',10],['tp','Target (pips)',20],['spread','Spread (pips)',1],['slippage','Adverse slippage (pips)',0],['fee','Fee per side (USD)',0],['dailyLimit','Entries/day (0 = unlimited)',0]])number('costs',id,label,value,id==='units'?1:0,['units','dailyLimit'].includes(id)?1:'any');
+field('costs','holding','Overnight positions',select(['Hold overnight','Flatten daily']));
+function operand(row,initial){
+ const kind=select(['Close','EMA','SMA']),length=element('input');
+ Object.assign(length,{type:'number',min:1,max:500,value:initial.length,required:true});kind.value=initial.kind;
+ kind.setAttribute('aria-label','Price series');length.setAttribute('aria-label','Indicator period');
+ function toggle(){length.hidden=length.disabled=kind.value==='Close'}kind.onchange=toggle;toggle();row.append(kind,length);
+ return ()=>({kind:kind.value,length:kind.value==='Close'?1:Number(length.value)});
+}
+function group(id){
+ const box=$(id),head=element('div'),rows=element('div'),preview=element('output'),join=select(['AND','OR']),add=element('button','Add condition');head.className='grouphead';add.type='button';join.setAttribute('aria-label','Combine '+id+' conditions');
+ head.append(element('h2',id==='long'?'Long entry':'Short entry'),join,add);box.append(head,rows,preview);
+ function rule(r){const row=element('div');row.className='rule';const left=operand(row,r.left),op=select(['crosses above','crosses below','above','below']);op.value=r.op;op.setAttribute('aria-label','Comparison');row.append(op);const right=operand(row,r.right),remove=element('button','Remove');remove.type='button';remove.onclick=()=>{row.remove();refresh()};row.append(remove);row.read=()=>({left:left(),op:op.value,right:right()});rows.append(row);refresh()}
+ function read(){return {join:join.value,rules:[...rows.children].map(row=>row.read())}}
+ function refresh(){const g=read();preview.textContent=g.rules.length?g.rules.map(r=>describe(r.left)+' '+r.op+' '+describe(r.right)).join(' '+g.join+' '):'Direction disabled';add.disabled=g.rules.length>=12}
+ function describe(x){return x.kind==='Close'?'Close':x.kind+'('+x.length+')'}
+ const base={left:{kind:'EMA',length:8},op:id==='long'?'crosses above':'crosses below',right:{kind:'EMA',length:21}};
+ add.onclick=()=>rule(base);box.oninput=refresh;box.onchange=refresh;rule(base);
+ return {read,load(g){rows.replaceChildren();join.value=g.join;g.rules.forEach(rule);refresh()}};
+}
+const long=group('long'),short=group('short');
+function builderSource(){
+ const declarations=new Map(),blocks=[];
+ function name(x){
+  if(x.kind==='Close')return 'close';
+  const key=x.kind.toLowerCase()+x.length;
+  declarations.set(key,key+' = ta.'+x.kind.toLowerCase()+'(close, '+x.length+')');return key;
+ }
+ for(const [side,g] of [['long',long.read()],['short',short.read()]]){
+  if(!g.rules.length)continue;
+  const parts=g.rules.map(r=>{
+   const a=name(r.left),b=name(r.right);
+   if(r.op.startsWith('crosses'))return 'ta.'+(r.op==='crosses above'?'crossover':'crossunder')+'('+a+', '+b+')';
+   return a+(r.op==='above'?' > ':' < ')+b;
+  });
+  blocks.push('if '+parts.join(' '+g.join.toLowerCase()+' ')+'\n    strategy.entry("'+side+'", strategy.'+side+')');
+ }
+ return ['//@version=6','strategy("Replay Desk")',...declarations.values(),...blocks].join('\n');
+}
+function setMode(pine){
+ $('mode').value=pine?'pine':'builder';$('editor').hidden=!pine;
+ for(const id of ['long','short']){$(id).hidden=pine;for(const n of $(id).querySelectorAll('input'))n.disabled=pine||n.hidden}
+}
+let originalBuilder='';
+$('mode').onchange=()=>{
+ try{
+  if($('mode').value==='pine'){
+   const generated=builderSource();if(!$('source').value||originalBuilder!==generated)$('source').value=generated;
+   originalBuilder=generated;setMode(true);
+  }else{const g=compilePine($('source').value);long.load(g.long);short.load(g.short);originalBuilder=builderSource();setMode(false)}
+  $('codeError').textContent='';
+ }catch(e){setMode(true);$('codeError').textContent=e.message}
+};
+const numbers=['minutes','balance','units','sl','tp','spread','slippage','fee','dailyLimit'];
+const usd=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD'});
+let current,index;
+function drawTrade(container,data,t,offset=0){
+ container.replaceChildren();
+ const bars=data.candles.slice(offset,offset+80),prices=[t.entry,t.exit,t.stop,t.target].filter(Number.isFinite);
+ for(const b of bars)prices.push(b.low,b.high,...b.values.filter(Number.isFinite));
+ const bottom=Math.min(...prices),top=Math.max(...prices),range=top-bottom||0.0001;
+ const y=v=>235-(v-bottom)/range*190,step=810/bars.length,x=i=>20+(i+.5)*step;
+ const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ chart.setAttribute('viewBox','0 0 950 275');chart.style.width='100%';chart.setAttribute('role','img');chart.setAttribute('aria-label','Signal timeframe candles, indicators and trade prices');
+ function shape(tag,attrs,text){
+  const n=document.createElementNS(chart.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);
+  if(text!==undefined)n.textContent=text;chart.append(n);return n;
+ }
+ const line=(x1,y1,x2,y2,color,dash='')=>shape('line',{x1,y1,x2,y2,stroke:color,'stroke-dasharray':dash});
+ for(let i=0;i<=4;i++){const v=bottom+range*i/4;line(12,y(v),838,y(v),'#ebe6f0');shape('text',{x:850,y:y(v)+4,'font-size':12},v.toFixed(5))}
+ bars.forEach((b,i)=>{const color=b.close>=b.open?'#70529a':'#a64760';line(x(i),y(b.low),x(i),y(b.high),color);shape('rect',{x:x(i)-step*.27,y:Math.min(y(b.open),y(b.close)),width:step*.54,height:Math.max(1,Math.abs(y(b.open)-y(b.close))),fill:color})});
+ const legend=element('p');
+ data.labels.forEach((label,j)=>{
+  const color='hsl('+((208+j*98)%360)+' 58% 36%)';
+  shape('polyline',{points:bars.flatMap((b,i)=>b.values[j]===null?[]:[x(i)+','+y(b.values[j])]).join(' '),fill:'none',stroke:color,'stroke-width':2});
+  const tag=element('span',label+'   ');tag.style.color=color;legend.append(tag);
+ });
+ for(const [label,v,color] of [['Stop',t.stop,'#aa374f'],['Target',t.target,'#247450']]){
+  const first=Math.max(offset,data.entry),last=Math.min(offset+bars.length-1,data.exit);
+  if(v!==null&&first<=last){line(x(first-offset)-step/2,y(v),x(last-offset)+step/2,y(v),color,'4 3');legend.append(element('span',label+' '+v.toFixed(5)+'   '))}
+ }
+ for(const [label,idx,price,color,level] of [['Signal',data.signal,data.candles[data.signal].close,'#68508f',15],['Fill',data.entry,t.entry,'#14644d',29],['Exit',data.exit,t.exit,'#a03954',43]]){
+  const i=idx-offset;if(i<0||i>=bars.length)continue;
+  line(x(i),level+2,x(i),y(price),color,'2 3');shape('circle',{cx:x(i),cy:y(price),r:4,fill:color});shape('text',{x:x(i),y:level,'text-anchor':'middle',fill:color,'font-size':12},label)
+ }
+ shape('text',{x:12,y:262,'font-size':12},bars[0].start);shape('text',{x:835,y:262,'text-anchor':'end','font-size':12},bars.at(-1).end);
+ container.append(chart,legend);
+ if(data.candles.length>80){
+  for(const [name,start] of [['Previous',offset-80],['Entry candles',data.entry-24],['Exit candles',data.exit-48],['Next',offset+80]]){
+   const n=element('button',name);n.type='button';const target=Math.min(data.candles.length-80,Math.max(0,start));n.disabled=target===offset;n.onclick=()=>drawTrade(container,data,t,target);container.append(n)
+  }
+ }
+}
+let chartRequest=0;
+$('viewerClose').onclick=()=>$('tradeViewer').close();
+async function openChart(runId,tradeIndex,trade){
+ const viewer=$('tradeViewer'),body=$('viewerBody'),request=++chartRequest;
+ $('viewerTitle').textContent='AUD/USD · Trade '+(tradeIndex+1)+' · '+(trade.side===1?'Long':'Short');
+ body.textContent='Loading candles…';
+ if(!viewer.open)viewer.showModal();
+ try{
+  const chart=await api('/trade-chart?id='+encodeURIComponent(runId)+'&index='+tradeIndex);
+  if(viewer.open&&request===chartRequest)drawTrade(body,chart,trade);
+ }catch(error){
+  if(!viewer.open||request!==chartRequest)return;
+  const retry=element('button','Retry chart');retry.onclick=()=>openChart(runId,tradeIndex,trade);
+  body.replaceChildren(element('p',error.message),retry);
+ }
+}
+function showMore(){
+ for(const [relative,t] of current.trades.slice(index,index+50).entries()){
+ const item=element('details');item.append(element('summary',(t.side===1?'Long':'Short')+'  ·  '+t.opened+'  ·  '+t.reason+'  ·  '+usd(t.pnl)));
+ const lines=['Signal minute: '+t.signal,'Entry: '+t.opened+' @ '+t.entry.toFixed(5),'Exit: '+t.time+' @ '+t.exit.toFixed(5),'Size: '+t.units+' AUD   |   Total commission: '+usd(2*current.config.fee)];
+ t.values.forEach((v,i)=>lines.push('Condition '+(i+1)+': '+(v.ok?'true':'false')+'   |   Previous: '+(v.prior||[]).join(' / ')+'   |   Signal: '+v.a+' / '+v.b));
+ const runId=current.id,tradeIndex=index+relative;
+ const open=element('button','View trade on chart'),row=element('div');
+ open.type='button';row.className='ledgerRow';
+ open.onclick=()=>openChart(runId,tradeIndex,t);
+ item.append(element('pre',lines.join('\n')));row.append(item,open);$('ledger').append(row);
+ }index+=50;$('more').hidden=index>=current.trades.length;
+}
+$('more').onclick=showMore;
+function display(r){
+ current=r;index=0;$('result').hidden=false;$('stats').textContent='Net '+usd(r.net)+'   ·   Ending balance '+usd(r.balance)+'   ·   Max bar-close drawdown '+usd(r.drawdown)+'   ·   '+r.trades.length+' trades';
+ const d=r.counts;$('diagnostics').textContent=d.minutes+' execution minutes. Long / short signals: '+d.signals.join(' / ')+'. Individual condition matches: long ['+d.conditions[0]+'], short ['+d.conditions[1]+']. Skipped: '+d.occupied+' position open, '+d.conflicts+' conflicting signals, '+d.dailyLimit+' daily limit. Both exits touched: '+r.ambiguous+'.';
+ $('audit').textContent=JSON.stringify({id:r.id,engine:r.engine,archives:r.sources,settings:r.config},null,2);$('ledger').replaceChildren();if(!r.trades.length)$('ledger').textContent='No trades matched the configured rules.';showMore();
+}
+async function api(url,options){const response=await fetch(url,options),data=await response.json();if(!response.ok)throw Error(data.error);return data}
+function date(v){return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6)}
+$('form').onsubmit=async e=>{
+ e.preventDefault();$('run').disabled=true;$('status').textContent='Running backtest…';
+ try{const c={long:long.read(),short:short.read(),from:$('from').value.replaceAll('-',''),to:$('to').value.replaceAll('-',''),overnight:$('holding').selectedIndex===0};
+ if($('mode').value==='pine'){try{Object.assign(c,compilePine($('source').value),{pineSource:$('source').value});$('codeError').textContent=''}catch(error){$('codeError').textContent=error.message;$('source').focus();throw error}}
+ numbers.forEach(k=>c[k]=Number($(k).value));const r=await api('/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});display(r);location.hash=r.id;$('status').textContent='Run saved. Bookmark this URL to reopen it.';$('result').scrollIntoView();
+ }catch(e){$('status').textContent=e.message}finally{$('run').disabled=false}
+};
+(async()=>{if(location.hash.length>1){const r=await api('/run?id='+encodeURIComponent(location.hash.slice(1))),c=r.config;long.load(c.long);short.load(c.short);if(c.pineSource){originalBuilder=builderSource();source.value=c.pineSource;setMode(true)}numbers.forEach(k=>$(k).value=c[k]);$('holding').selectedIndex=c.overnight?0:1;$('from').value=date(c.from);$('to').value=date(c.to);display(r)}else{const p=await api('/periods'),days=await api('/days?period='+p.at(-1));$('from').value=date(days[0]);$('to').value=date(days.at(-1))}})().catch(e=>$('status').textContent=e.message);
+</script></html>

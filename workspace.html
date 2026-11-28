@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Local workspace | Replay Desk</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f5f2f8;color:#292333;font:16px/1.55 Inter,"Segoe UI",sans-serif}header{background:#241d30;color:white;padding:20px 6vw;font-weight:700}main{max-width:1100px;margin:auto;padding:32px 18px}h1{font-size:36px}nav{display:flex;gap:12px;flex-wrap:wrap}nav a{background:#553873;color:white;border-radius:8px;padding:9px 16px;text-decoration:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:24px}section{background:white;padding:18px;border:1px solid #ddd5e4;border-radius:12px}h2{margin:0}ul{list-style:none;padding:0}li{padding:8px 0;border-top:1px solid #eee8f3}a{color:#563778}</style>
+<header>Replay Desk</header><main><h1>Local workspace</h1><nav><a href="/">Manual replay</a><a href="/tester">Strategy tester</a></nav><p id="message" role="status"></p><div class="grid"><section><h2>Replay sessions</h2><ul id="sessions"></ul></section><section><h2>Strategy runs</h2><ul id="runs"></ul></section></div></main>
+<script>
+const date=v=>v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6);
+const usd=v=>v.toLocaleString('en-US',{style:'currency',currency:'USD'});
+function list(id,items,label,path){
+ const ul=document.getElementById(id);
+ for(const item of items){
+  const li=document.createElement('li'),link=document.createElement('a');
+  link.href=path+encodeURIComponent(item.id);link.textContent=label(item);li.append(link);ul.append(li);
+ }
+ if(!items.length)ul.textContent='No saved work yet.';
+}
+(async()=>{const response=await fetch('/recent');if(!response.ok)throw Error('Unable to read saved work');const data=await response.json();
+ list('sessions',data.sessions,s=>'AUD/USD · '+date(s.day)+' · '+usd(s.balance),'/#session=');
+ list('runs',data.runs,r=>date(r.start)+' – '+date(r.end)+' · '+r.trades+' trades · '+usd(r.net),'/tester#');
+})().catch(e=>document.getElementById('message').textContent=e.message);
+</script></html>

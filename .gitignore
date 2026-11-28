@@ -1,0 +1,7 @@
+HistData_M1/
+download/
+*.zip
+*.csv
+*.sqlite*
+.env*
+node_modules/

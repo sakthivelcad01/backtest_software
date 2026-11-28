@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Replay Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#131119;--panel:#1d1925;--border:#3b3347;--ink:#f2edf9;--muted:#b6aabc;--lav:#cdb4ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Segoe UI",sans-serif}main{max-width:1400px;margin:auto;padding:30px clamp(16px,4vw,64px) 60px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:24px}header i{display:flex;align-items:center;justify-content:center;gap:3px;width:40px;height:40px;border-radius:12px;background:var(--lav)}header b{display:block;width:4px;height:14px;background:#342344;border-radius:2px;transform:skew(-12deg)}header b:nth-child(2){height:23px}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1.4px}h2{font-size:18px;letter-spacing:-.5px;margin-bottom:14px}.panel,#metrics{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px}
+.setup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end}label,small{color:var(--muted);font-size:12px}label{display:grid;gap:5px}input,select,button{min-width:0;border:1px solid #4b4157;border-radius:8px;padding:9px 12px;background:#17131d;color:var(--ink);font:inherit;line-height:1.4}input,select{width:100%;font-size:14px}button{cursor:pointer;font-weight:600;background:#302837}button:hover:enabled{filter:brightness(1.18)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--lav);outline-offset:2px}button:disabled{opacity:.45;cursor:default}.primary,#play{background:var(--lav);color:#271b36;border-color:transparent}
+#desk{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:16px;margin-top:16px}#desk[hidden]{display:none}#metrics,.ledger{grid-column:1/-1}#metrics{display:grid;grid-template-columns:repeat(3,1fr)}#metrics small+small{border-left:1px solid var(--border);padding-left:18px}strong{display:block;font:600 clamp(17px,2vw,26px)/1.5 Inter,"Segoe UI",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.market{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.market span{font-size:12px;color:var(--muted)}svg{display:block;width:100%;background:#16131d;border-radius:8px}.controls,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.controls{margin-top:15px}.controls select{width:auto}.ticket label{margin-bottom:10px}.actions button{flex:1}.buy{background:#cbb6ee;color:#241632}.sell{background:#4c3249;color:#ffd8ed}#close{width:100%;margin:8px 0}#position{color:var(--lav);font-size:13px;margin:6px 0}details{font-size:12px;color:var(--muted)}summary{cursor:pointer}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:10px 8px;white-space:nowrap;border-top:1px solid var(--border)}th{color:var(--muted);font-weight:500}#msg:not(:empty){margin:12px 0;color:#ffccb8}.welcome{margin-top:16px;padding:clamp(24px,5vw,64px);background:linear-gradient(110deg,#2c233a,#1b1722);border-left:3px solid var(--lav)}.welcome h2{font-size:24px}.welcome p{color:var(--muted);max-width:58ch}main:has(#desk:not([hidden])) .welcome{display:none}
+@media(max-width:850px){#desk{grid-template-columns:1fr}.setup{grid-template-columns:repeat(2,minmax(0,1fr))}.setup button{grid-column:1/-1}.ticket .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}}
+@media(max-width:520px){main{padding:18px 12px}.panel,#metrics{padding:14px}#metrics{gap:8px}#metrics small+small{padding-left:8px}.controls button,.controls select{font-size:13px}.chart-panel{overflow:hidden}svg{min-height:170px}}
+:root{color-scheme:light;--ink:#251f30;--muted:#695f76;--border:#e2dce8;--panel:white}
+body{background:#f4f2f7}main{max-width:none;padding:0;display:grid;grid-template-columns:246px minmax(0,1fr);min-height:100vh}
+aside{background:#201b2c;color:white;padding:30px 20px;min-width:0}aside header{padding-bottom:25px;border-bottom:1px solid #484055}aside header h1{font-size:25px}aside .panel{background:none;border:0;padding:0}aside h2{font-size:14px;color:#ded5ec}aside .setup{display:grid;grid-template-columns:1fr;gap:16px}aside label{color:#cfc5db}aside input,aside select{background:#302939;border-color:#50465d;color:white;color-scheme:dark}
+article{min-width:0;padding:clamp(16px,3vw,46px)}article input,article select,article button{background:white;border-color:#d5cede;color:#342a40}
+.welcome{margin:0;background:white;border:1px solid var(--border);border-radius:20px;padding:clamp(24px,4vw,60px)}.welcome>h2{font-size:clamp(54px,8vw,110px);letter-spacing:-.075em;line-height:1.15;margin:8px 0}.welcome>h2 span{color:#a487d1}.spec{display:flex;gap:50px;margin:24px 0 34px}.spec strong{font-size:20px}.calendar{border-top:1px solid var(--border);padding-top:24px}.calendar h2{font-size:21px}.calendar p{margin-bottom:15px}#dateList{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}#dateList button{font-size:13px}#dateList [aria-pressed=true]{background:#e8dcff;border-color:#8662b8}
+#desk{margin:0;grid-template-columns:minmax(0,1fr)}#metrics{background:#2c2439;border:none}#metrics small{color:#d8cce7}#metrics strong{color:white}.chart-panel{padding:0;overflow:hidden}.market{padding:20px 24px}.market h2{margin:0;font-size:24px}svg{background:white;border-radius:0}.controls{padding:12px 20px;margin:0;background:#eee5fc}.controls #play,.actions .buy{background:#563b79;color:white}.ticket{display:flex;align-items:end;flex-wrap:wrap;gap:10px}.ticket h2{width:100%;margin:0}.ticket .fields{display:flex;gap:8px}.ticket label{margin:0}.ticket input{max-width:108px}.ticket #close{width:auto;margin:0}.ticket #position{align-self:center}.ticket details{width:100%}.actions .sell{color:#6f2d40;background:#f9e7ec}.ledger th{background:#f7f5f9}.ledger td{color:#392e45}#msg:not(:empty){color:#922c42}
+@media(max-width:750px){main{display:block}aside{padding:16px}aside header{padding:0 0 12px;margin-bottom:12px}aside .setup{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}aside .primary{grid-column:1/-1}article{padding:12px}.ticket .fields{width:100%}.ticket input{max-width:100%}.spec{gap:28px}}
+</style>
+<main><aside><header><i aria-hidden="true"><b></b><b></b><b></b></i><h1>Replay Desk</h1></header><p style="margin-bottom:20px"><a style="color:#e0caff" href="/tester">Open strategy tester &#8599;</a></p>
+<section class="panel"><h2>Session setup</h2><div class="setup"><label>AUD/USD archive<select id="period"></select></label><label>Replay date<select id="day"></select></label><label>Balance (USD)<input id="capital" type="number" value="10000"></label><label>Spread (pips)<input id="spread" type="number" step=".1" value="1"></label><button id="start" class="primary">Start new session</button></div></section>
+</aside><article><p id="msg" role="status"></p><section class="welcome"><small>Currency pair</small><h2>AUD<span>/</span>USD</h2><p>Australian dollar / US dollar</p><div class="spec"><div><small>Timeframe</small><strong>1 minute</strong></div><div><small>Data source</small><strong>HistData</strong></div></div><section class="calendar"><h2>Available replay dates</h2><p>Select a day to use it in session setup.</p><div id="dateList"></div></section></section><div id="desk" hidden><div id="metrics"></div><section class="panel chart-panel"><div class="market"><h2>AUD/USD <small>1 min</small></h2><span id="caption"></span></div><svg id="chart" viewBox="0 0 900 285" role="img" aria-label="AUD/USD one-minute candlesticks"></svg><div class="controls"><button id="play">Play</button><button id="next">Next candle</button><select id="speed" aria-label="Playback speed"><option value="1000">1 bar/s</option><option value="250">4 bars/s</option><option value="100">10 bars/s</option></select></div></section>
+<section class="panel ticket"><h2>Order ticket</h2><div class="fields"><label>Size (AUD)<input id="units" type="number" value="1000"></label><label>Stop (pips)<input id="sl" type="number" value="10"></label><label>Target (pips)<input id="tp" type="number" value="20"></label></div><div class="actions"><button id="buy" class="buy">Buy</button><button id="sell" class="sell">Sell</button></div><button id="close">Close position</button><p id="position"></p><details><summary>Execution settings</summary>Market orders fill at the next available open. Zero disables a stop or target. Spread is fixed. Fees and slippage are zero.</details></section>
+<section class="panel ledger"><h2>Trade history</h2><div class="scroll"><table><thead><tr><th>Side</th><th>Units</th><th>Entered</th><th>Entry</th><th>Exited</th><th>Exit</th><th>Reason</th><th>P&amp;L</th></tr></thead><tbody id="history"></tbody></table></div></section></div></article></main>
+<script>
+const el=id=>document.getElementById(id), money=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD'}),clock=t=>t.slice(9,11)+':'+t.slice(11,13);
+let s,busy=false,playing=false,timer;
+async function api(path,data){const r=await fetch(path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function pause(){playing=false;clearTimeout(timer);el('play').textContent='Play'}
+function render(){
+ el('desk').hidden=false;el('caption').textContent=formatDate(s.day)+'  /  '+clock(s.bars.at(-1)[0])+' archive time';
+ el('metrics').innerHTML=[['Equity',s.equity],['Net P&L',s.equity-s.initial],['Max drawdown · bar close',s.drawdown]].map(([k,v])=>'<small>'+k+'<strong>'+money(v)+'</strong></small>').join('');
+ const bars=s.bars,lo=Math.min(...bars.map(b=>b[3])),hi=Math.max(...bars.map(b=>b[2])), y=v=>245-(v-lo)/(hi-lo||.0001)*218,w=800/bars.length;
+ let svg='';for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=y(v);svg+='<path stroke="#e8e4ee" d="M0 '+yy+'h804"/><text x="815" y="'+(yy+4)+'" fill="#675e73" font-size="12">'+v.toFixed(5)+'</text>'}
+ bars.forEach(([t,o,h,l,c],i)=>{const x=w*(i+.5),color=c>=o?'#7150b2':'#bc5266';svg+='<g fill="'+color+'" stroke="'+color+'"><path d="M'+x+' '+y(h)+'V'+y(l)+'"/><rect x="'+(x-w*.3)+'" y="'+Math.min(y(o),y(c))+'" width="'+w*.6+'" height="'+Math.max(1,Math.abs(y(c)-y(o)))+'"/></g>'});for(const i of [0,Math.floor(bars.length/2),bars.length-1])svg+='<text x="'+(i*w+4)+'" y="273" fill="#675e73" font-size="12">'+clock(bars[i][0])+'</text>';el('chart').innerHTML=svg;
+ el('position').textContent=s.pending?'Order queued for next open':s.position?(s.position.side>0?'Long ':'Short ')+s.position.units+' AUD @ '+s.position.entry.toFixed(5):s.done?'Session complete':'Flat';
+ for(const k of ['buy','sell'])el(k).disabled=!!(s.position||s.pending||s.done);el('close').disabled=!s.position||!!s.pending;el('next').disabled=el('play').disabled=s.done;
+ el('history').innerHTML=s.trades.slice().reverse().map(t=>'<tr>'+[t.side>0?'Long':'Short',t.units,clock(t.opened),t.entry.toFixed(5),clock(t.time),t.exit.toFixed(5),t.reason,money(t.pnl)].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="8">No closed trades yet.</td></tr>';if(s.done)pause();
+}
+function rememberedSession(){
+ const linked=new URLSearchParams(location.hash.slice(1)).get('session');
+ if(linked)return linked;
+ try{return window.localStorage.getItem('replaySession')}catch{return null}
+}
+function rememberSession(id){
+ try{window.localStorage.setItem('replaySession',id)}catch{}
+ try{history.replaceState(null,'','#session='+encodeURIComponent(id))}catch{}
+}
+async function act(a){if(busy)return;busy=true;try{s=await api('/session',{id:s?.id,version:s?.version,...a});if(a.action==='new')rememberSession(s.id);el('msg').textContent='';render()}catch(e){pause();el('msg').textContent=e.message}finally{busy=false}}
+function formatDate(v){return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8)}
+function options(id,items){el(id).replaceChildren(...items.map(v=>new Option(id==='day'?formatDate(v):v,v)));el(id).value=items.at(-1)}
+async function dates(){const period=el('period').value;el('start').disabled=true;const list=await api('/days?period='+period);if(el('period').value===period){options('day',list);
+const tiles=list.map(v=>{
+ const button=document.createElement('button');
+ button.textContent=formatDate(v);
+ button.onclick=()=>{el('day').value=v;highlightDay()};
+ return button;
+});
+el('dateList').replaceChildren(...tiles);highlightDay();el('start').disabled=!list.length}}
+function highlightDay(){
+ for(const button of el('dateList').children)button.setAttribute('aria-pressed',String(button.textContent===formatDate(el('day').value)));
+}
+el('day').onchange=highlightDay;
+el('period').onchange=()=>dates().catch(e=>el('msg').textContent=e.message);
+el('start').onclick=()=>{pause();act({action:'new',period:el('period').value,day:el('day').value,balance:+el('capital').value,spread:+el('spread').value})};
+el('next').onclick=()=>{pause();act({action:'step'})};
+el('play').onclick=async()=>{if(playing)return pause();playing=true;el('play').textContent='Pause';async function tick(){if(!playing)return;await act({action:'step'});if(playing)timer=setTimeout(tick,+el('speed').value)}tick()};
+for(const [id,side] of [['buy',1],['sell',-1],['close',0]])el(id).onclick=()=>{pause();act({action:'order',side,units:+el('units').value,sl:+el('sl').value,tp:+el('tp').value})};
+(async()=>{options('period',await api('/periods'));await dates();const id=rememberedSession();if(id){s=await api('/session?id='+encodeURIComponent(id));render()}})().catch(e=>el('msg').textContent=e.message);
+</script></html>
+
