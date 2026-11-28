@@ -1,8 +1,10 @@
 export function pipSize(symbol='AUDUSD'){
+ symbol=symbol.replace(/^Synthetic /,'');
  if(symbol.endsWith('JPY')||symbol==='XAUUSD')return .01;
  return symbol==='XAGUSD'?.001:.0001;
 }
 export function grossUsd(position,price,symbol='AUDUSD'){
+ symbol=symbol.replace(/^Synthetic /,'');
  const quote=position.side*(price-position.entry)*position.units;
  return symbol.startsWith('USD')?quote/price:quote;
 }

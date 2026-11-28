@@ -4,10 +4,15 @@ import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 const dataDir=fileURLToPath(new URL('./HistData_M1/',import.meta.url));
-const demoSymbol='Synthetic AUDUSD';
-const demoFile='synthetic-audusd.txt';
-const demoPath=fileURLToPath(new URL(demoFile,import.meta.url));
-const catalog=new Map([[demoSymbol,new Map([['202611',demoFile]])]]);
+const demoPairs=["AUDUSD","EURUSD","GBPUSD","NZDUSD","USDCAD","USDCHF","USDJPY","XAGUSD","XAUUSD"];
+const catalog=new Map();
+const demoPaths=new Map();
+for(const pair of demoPairs){
+ const symbol='Synthetic '+pair;
+ const name='synthetic-'+pair.toLowerCase()+'.txt';
+ catalog.set(symbol,new Map([['202611',name]]));
+ demoPaths.set(symbol,fileURLToPath(new URL(name,import.meta.url)));
+}
 for(const name of (existsSync(dataDir)?readdirSync(dataDir).sort():[])){
  const m=/^HISTDATA_COM_ASCII_([A-Z]{6})_M1(\d{4}(?:\d{2})?)\.zip$/i.exec(name);
  if(!m)continue;
@@ -27,7 +32,7 @@ export function* strategyBars(config, sources){
  for(const period of periods.slice(Math.max(0,first-1))){
   if(period>config.to.slice(0,period.length))break;
   const name=catalog.get(symbol).get(period);
-  sources.push({name,sha256:createHash('sha256').update(readFileSync(symbol===demoSymbol?demoPath:join(dataDir,name))).digest('hex')});
+  sources.push({name,sha256:createHash('sha256').update(readFileSync(demoPaths.get(symbol)??join(dataDir,name))).digest('hex')});
   for(const [day,bars] of market(period,symbol))if(day<=config.to)yield* bars;
  }
 }
@@ -41,7 +46,7 @@ export function market(period,symbol='AUDUSD'){
    const entry=execFileSync(process.platform==='win32'?'tar':'bsdtar',['-tf',path],{encoding:'utf8'}).split(/\r?\n/).find(n=>/\.csv$/i.test(n));
    return execFileSync(process.platform==='win32'?'tar':'bsdtar',['-xOf',path,entry],{encoding:'utf8',maxBuffer:96*1024*1024});
   }
-  const raw=symbol===demoSymbol?readFileSync(demoPath,'utf8'):archiveText();
+  const raw=demoPaths.has(symbol)?readFileSync(demoPaths.get(symbol),'utf8'):archiveText();
   const next=new Map();
   for(const line of raw.split(/\r?\n/)){
    const [stamp,...fields]=line.trim().split(';');

@@ -17,9 +17,18 @@ test('completed crossover enters next open and reconciles costs',()=>{
 test('unsupported Pine reports the source line',()=>{
  assert.throws(()=>compilePine(source+'\nplot(close)'),/Line 6/);
 });
-test('worker reads bundled synthetic AUDUSD candles and returns a reproducible ledger',async()=>{
+for(const pair of ["AUDUSD","EURUSD","GBPUSD","NZDUSD","USDCAD","USDCHF","USDJPY","XAGUSD","XAUUSD"])test('replay and reproducible strategy ledger for synthetic '+pair,async()=>{
+ const symbol='Synthetic '+pair;
+ const {beginRange}=await import('./range.mjs');
+ const session={symbol,from:'20261102',to:'20261106',minutes:5};
+ beginRange(session);
+ assert.equal(session.chart.length,1);
+ const {pipSize,grossUsd}=await import('./execution.mjs');
+ assert.equal(pipSize(symbol),pipSize(pair));
+ const position={side:1,entry:1,units:100};
+ assert.equal(grossUsd(position,2,symbol),grossUsd(position,2,pair));
  async function run(){
-  const worker=new Worker(new URL('./run-worker.mjs',import.meta.url),{workerData:{...config,symbol:"Synthetic AUDUSD",minutes:5,sl:10,tp:20}});
+  const worker=new Worker(new URL('./run-worker.mjs',import.meta.url),{workerData:{...config,symbol,minutes:5,sl:10,tp:20}});
   return await new Promise((resolve,reject)=>{worker.once('message',resolve);worker.once('error',reject);worker.once('exit',()=>reject(Error('Missing result')))});
  }
  const first=await run();

@@ -3,4 +3,4 @@
 !*.mjs
 !*.html
 
-!synthetic-audusd.txt
+!synthetic-*.txt
