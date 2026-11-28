@@ -1,4 +1,4 @@
-import {executeBar} from './execution.mjs';
+import {executeBar,pipSize} from './execution.mjs';
 
 const operators=['above','below','crosses above','crosses below'];
 function requireValue(ok,message){if(!ok)throw Error(message)}
@@ -9,7 +9,7 @@ export function validate(c){
   requireValue(!isNaN(Date.parse(iso))&&new Date(iso).toISOString().startsWith(iso),'Invalid date');
  }
  requireValue(c.from<=c.to,'End date precedes start');
- requireValue([1,5,15,30,60].includes(c.minutes),'Unsupported timeframe');
+ requireValue([1,5,15,30,60,240,1440].includes(c.minutes),'Unsupported timeframe');
  requireValue(Number.isSafeInteger(c.units)&&c.units>0&&Number.isFinite(c.balance)&&c.balance>0,'Invalid size or balance');
  for(const key of ['spread','slippage','fee','sl','tp','dailyLimit'])requireValue(Number.isFinite(c[key])&&c[key]>=0,'Invalid '+key);
  requireValue(Number.isInteger(c.dailyLimit)&&typeof c.overnight==='boolean','Invalid holding settings');
@@ -44,11 +44,11 @@ function condition(rule){
   return {a,b,prior,ok};
  };
 }
-export function bucketKey(stamp,minutes){return stamp.slice(0,11)+':'+Math.floor(Number(stamp.slice(11,13))/minutes)}
+export function bucketKey(stamp,minutes){return stamp.slice(0,8)+':'+Math.floor((Number(stamp.slice(9,11))*60+Number(stamp.slice(11,13)))/minutes)}
 export function runStrategy(c,bars){
  validate(c);
  const groups=[c.long,c.short].map(g=>({...g,tests:g.rules.map(condition)}));
- const s={balance:c.balance,peak:c.balance,drawdown:0,trades:[],spread:c.spread/10000,slip:c.slippage/10000,fee:c.fee};
+ const s={symbol:c.symbol,balance:c.balance,peak:c.balance,drawdown:0,trades:[],spread:c.spread*pipSize(c.symbol),slip:c.slippage*pipSize(c.symbol),fee:c.fee};
  const counts={minutes:0,signals:[0,0],conditions:groups.map(g=>g.rules.map(()=>0)),occupied:0,conflicts:0,dailyLimit:0};
  let prior=null,bucket='',daily=0;
  const key=stamp=>bucketKey(stamp,c.minutes);

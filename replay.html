@@ -20,9 +20,9 @@ article{min-width:0;padding:clamp(16px,3vw,46px)}article input,article select,ar
 @media(max-width:750px){main{display:block}aside{padding:16px}aside header{padding:0 0 12px;margin-bottom:12px}aside .setup{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}aside .primary{grid-column:1/-1}article{padding:12px}.ticket .fields{width:100%}.ticket input{max-width:100%}.spec{gap:28px}}
 </style>
 <main><aside><header><i aria-hidden="true"><b></b><b></b><b></b></i><h1>Replay Desk</h1></header><p style="margin-bottom:20px"><a style="color:#e0caff" href="/tester">Open strategy tester &#8599;</a></p>
-<section class="panel"><h2>Session setup</h2><div class="setup"><label>AUD/USD archive<select id="period"></select></label><label>Replay date<select id="day"></select></label><label>Balance (USD)<input id="capital" type="number" value="10000"></label><label>Spread (pips)<input id="spread" type="number" step=".1" value="1"></label><button id="start" class="primary">Start new session</button></div></section>
-</aside><article><p id="msg" role="status"></p><section class="welcome"><small>Currency pair</small><h2>AUD<span>/</span>USD</h2><p>Australian dollar / US dollar</p><div class="spec"><div><small>Timeframe</small><strong>1 minute</strong></div><div><small>Data source</small><strong>HistData</strong></div></div><section class="calendar"><h2>Available replay dates</h2><p>Select a day to use it in session setup.</p><div id="dateList"></div></section></section><div id="desk" hidden><div id="metrics"></div><section class="panel chart-panel"><div class="market"><h2>AUD/USD <small>1 min</small></h2><span id="caption"></span></div><svg id="chart" viewBox="0 0 900 285" role="img" aria-label="AUD/USD one-minute candlesticks"></svg><div class="controls"><button id="play">Play</button><button id="next">Next candle</button><select id="speed" aria-label="Playback speed"><option value="1000">1 bar/s</option><option value="250">4 bars/s</option><option value="100">10 bars/s</option></select></div></section>
-<section class="panel ticket"><h2>Order ticket</h2><div class="fields"><label>Size (AUD)<input id="units" type="number" value="1000"></label><label>Stop (pips)<input id="sl" type="number" value="10"></label><label>Target (pips)<input id="tp" type="number" value="20"></label></div><div class="actions"><button id="buy" class="buy">Buy</button><button id="sell" class="sell">Sell</button></div><button id="close">Close position</button><p id="position"></p><details><summary>Execution settings</summary>Market orders fill at the next available open. Zero disables a stop or target. Spread is fixed. Fees and slippage are zero.</details></section>
+<section class="panel"><h2>Session setup</h2><div class="setup"><label>Symbol<select id="symbol"></select></label><label>Start date<input type="date" id="from"></label><label>End date<input type="date" id="to"></label><label>Chart timeframe<select id="minutes"><option value="1">1 minutes</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">60 minutes</option><option value="240">240 minutes</option><option value="1440">1 day</option></select></label><label>Balance (USD)<input id="capital" type="number" value="10000"></label><label>Spread (pips)<input id="spread" type="number" step=".1" value="1"></label><button id="start" class="primary">Start new session</button></div></section>
+</aside><article><p id="msg" role="status"></p><section class="welcome"><small>Instrument</small><h2 id="instrument"></h2><div class="spec"><div><small>Timeframe</small><strong>1-minute source</strong></div><div><small>Data source</small><strong>HistData</strong></div></div></section><div id="desk" hidden><div id="metrics"></div><section class="panel chart-panel"><div class="market"><h2><span id="chartSymbol"></span> <small id="frame"></small></h2><span id="caption"></span></div><svg id="chart" viewBox="0 0 900 285" role="img" aria-label="One-minute candlesticks"></svg><div class="controls"><button id="play">Play</button><button id="next">Next candle</button><select id="speed" aria-label="Playback speed"><option value="1000">1 bar/s</option><option value="250">4 bars/s</option><option value="100">10 bars/s</option></select></div></section>
+<section class="panel ticket"><h2>Order ticket</h2><div class="fields"><label>Base units / oz<input id="units" type="number" value="1000"></label><label>Stop (pips)<input id="sl" type="number" value="10"></label><label>Target (pips)<input id="tp" type="number" value="20"></label></div><div class="actions"><button id="buy" class="buy">Buy</button><button id="sell" class="sell">Sell</button></div><button id="close">Close position</button><p id="position"></p><details><summary>Execution settings</summary>Market orders fill at the next available open. Zero disables a stop or target. Spread is fixed. Fees and slippage are zero.</details></section>
 <section class="panel ledger"><h2>Trade history</h2><div class="scroll"><table><thead><tr><th>Side</th><th>Units</th><th>Entered</th><th>Entry</th><th>Exited</th><th>Exit</th><th>Reason</th><th>P&amp;L</th></tr></thead><tbody id="history"></tbody></table></div></section></div></article></main>
 <script>
 const el=id=>document.getElementById(id), money=x=>x.toLocaleString('en-US',{style:'currency',currency:'USD'}),clock=t=>t.slice(9,11)+':'+t.slice(11,13);
@@ -30,14 +30,14 @@ let s,busy=false,playing=false,timer;
 async function api(path,data){const r=await fetch(path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});const j=await r.json();if(!r.ok)throw Error(j.error);return j}
 function pause(){playing=false;clearTimeout(timer);el('play').textContent='Play'}
 function render(){
- el('desk').hidden=false;el('caption').textContent=formatDate(s.day)+'  /  '+clock(s.bars.at(-1)[0])+' archive time';
+ el('frame').textContent=(s.minutes||1)+' min';el('chartSymbol').textContent=s.symbol||'AUDUSD';el('desk').hidden=false;el('caption').textContent=formatDate(s.day)+'  /  '+clock(s.lastTime||s.bars.at(-1)[0])+' archive time';
  el('metrics').innerHTML=[['Equity',s.equity],['Net P&L',s.equity-s.initial],['Max drawdown · bar close',s.drawdown]].map(([k,v])=>'<small>'+k+'<strong>'+money(v)+'</strong></small>').join('');
  const bars=s.bars,lo=Math.min(...bars.map(b=>b[3])),hi=Math.max(...bars.map(b=>b[2])), y=v=>245-(v-lo)/(hi-lo||.0001)*218,w=800/bars.length;
  let svg='';for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4,yy=y(v);svg+='<path stroke="#e8e4ee" d="M0 '+yy+'h804"/><text x="815" y="'+(yy+4)+'" fill="#675e73" font-size="12">'+v.toFixed(5)+'</text>'}
  bars.forEach(([t,o,h,l,c],i)=>{const x=w*(i+.5),color=c>=o?'#7150b2':'#bc5266';svg+='<g fill="'+color+'" stroke="'+color+'"><path d="M'+x+' '+y(h)+'V'+y(l)+'"/><rect x="'+(x-w*.3)+'" y="'+Math.min(y(o),y(c))+'" width="'+w*.6+'" height="'+Math.max(1,Math.abs(y(c)-y(o)))+'"/></g>'});for(const i of [0,Math.floor(bars.length/2),bars.length-1])svg+='<text x="'+(i*w+4)+'" y="273" fill="#675e73" font-size="12">'+clock(bars[i][0])+'</text>';el('chart').innerHTML=svg;
- el('position').textContent=s.pending?'Order queued for next open':s.position?(s.position.side>0?'Long ':'Short ')+s.position.units+' AUD @ '+s.position.entry.toFixed(5):s.done?'Session complete':'Flat';
+ el('position').textContent=s.pending?'Order queued for next open':s.position?(s.position.side>0?'Long ':'Short ')+s.position.units+' units @ '+s.position.entry.toFixed(5):s.done?'Session complete':'Flat';
  for(const k of ['buy','sell'])el(k).disabled=!!(s.position||s.pending||s.done);el('close').disabled=!s.position||!!s.pending;el('next').disabled=el('play').disabled=s.done;
- el('history').innerHTML=s.trades.slice().reverse().map(t=>'<tr>'+[t.side>0?'Long':'Short',t.units,clock(t.opened),t.entry.toFixed(5),clock(t.time),t.exit.toFixed(5),t.reason,money(t.pnl)].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="8">No closed trades yet.</td></tr>';if(s.done)pause();
+ el('history').innerHTML=s.trades.slice().reverse().map(t=>'<tr>'+[t.side>0?'Long':'Short',t.units,formatDate(t.opened.slice(0,8))+' '+clock(t.opened),t.entry.toFixed(5),formatDate(t.time.slice(0,8))+' '+clock(t.time),t.exit.toFixed(5),t.reason,money(t.pnl)].map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')||'<tr><td colspan="8">No closed trades yet.</td></tr>';if(s.done)pause();
 }
 function rememberedSession(){
  const linked=new URLSearchParams(location.hash.slice(1)).get('session');
@@ -51,23 +51,12 @@ function rememberSession(id){
 async function act(a){if(busy)return;busy=true;try{s=await api('/session',{id:s?.id,version:s?.version,...a});if(a.action==='new')rememberSession(s.id);el('msg').textContent='';render()}catch(e){pause();el('msg').textContent=e.message}finally{busy=false}}
 function formatDate(v){return v.slice(0,4)+'-'+v.slice(4,6)+'-'+v.slice(6,8)}
 function options(id,items){el(id).replaceChildren(...items.map(v=>new Option(id==='day'?formatDate(v):v,v)));el(id).value=items.at(-1)}
-async function dates(){const period=el('period').value;el('start').disabled=true;const list=await api('/days?period='+period);if(el('period').value===period){options('day',list);
-const tiles=list.map(v=>{
- const button=document.createElement('button');
- button.textContent=formatDate(v);
- button.onclick=()=>{el('day').value=v;highlightDay()};
- return button;
-});
-el('dateList').replaceChildren(...tiles);highlightDay();el('start').disabled=!list.length}}
-function highlightDay(){
- for(const button of el('dateList').children)button.setAttribute('aria-pressed',String(button.textContent===formatDate(el('day').value)));
-}
-el('day').onchange=highlightDay;
-el('period').onchange=()=>dates().catch(e=>el('msg').textContent=e.message);
-el('start').onclick=()=>{pause();act({action:'new',period:el('period').value,day:el('day').value,balance:+el('capital').value,spread:+el('spread').value})};
+el('start').onclick=()=>{pause();act({action:'new',symbol:el('symbol').value,from:el('from').value.replaceAll('-',''),to:el('to').value.replaceAll('-',''),minutes:Number(el('minutes').value),balance:+el('capital').value,spread:+el('spread').value})};
 el('next').onclick=()=>{pause();act({action:'step'})};
 el('play').onclick=async()=>{if(playing)return pause();playing=true;el('play').textContent='Pause';async function tick(){if(!playing)return;await act({action:'step'});if(playing)timer=setTimeout(tick,+el('speed').value)}tick()};
 for(const [id,side] of [['buy',1],['sell',-1],['close',0]])el(id).onclick=()=>{pause();act({action:'order',side,units:+el('units').value,sl:+el('sl').value,tp:+el('tp').value})};
-(async()=>{options('period',await api('/periods'));await dates();const id=rememberedSession();if(id){s=await api('/session?id='+encodeURIComponent(id));render()}})().catch(e=>el('msg').textContent=e.message);
+(async()=>{options('symbol',await api('/symbols'));el('symbol').value='AUDUSD';
+ async function choose(){const symbol=el('symbol').value;el('start').disabled=true;el('instrument').textContent=symbol;const periods=await api('/periods?symbol='+symbol);if(symbol!==el('symbol').value)return;const days=await api('/days?symbol='+symbol+'&period='+periods.at(-1));if(symbol!==el('symbol').value)return;if(!el('from').value){el('from').value=formatDate(days[0]);el('to').value=formatDate(days.at(-1))}el('start').disabled=false}
+ el('symbol').onchange=()=>choose().catch(e=>el('msg').textContent=e.message);await choose();const id=rememberedSession();if(id){s=await api('/session?id='+encodeURIComponent(id));render()}})().catch(e=>el('msg').textContent=e.message);
 </script></html>
 

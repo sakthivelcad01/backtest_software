@@ -1,7 +1,15 @@
+export function pipSize(symbol='AUDUSD'){
+ if(symbol.endsWith('JPY')||symbol==='XAUUSD')return .01;
+ return symbol==='XAGUSD'?.001:.0001;
+}
+export function grossUsd(position,price,symbol='AUDUSD'){
+ const quote=position.side*(price-position.entry)*position.units;
+ return symbol.startsWith('USD')?quote/price:quote;
+}
 function close(s,price,time,reason){
  const p=s.position;
  if(!reason.startsWith('Target'))price-=p.side*(s.slip||0);
- const pnl=p.side*(price-p.entry)*p.units-2*(s.fee||0);
+ const pnl=grossUsd(p,price,s.symbol)-2*(s.fee||0);
  s.trades.push({...p,exit:price,time,reason,pnl});s.balance+=pnl;s.position=null;
 }
 export function executeBar(s,bar,flatten){
@@ -9,7 +17,7 @@ export function executeBar(s,bar,flatten){
  if(q?.side===0) close(s,o+(s.position.side<0?s.spread:0),time,'Manual');
  else if(q){
   const entry=o+(q.side>0?s.spread:0)+q.side*(s.slip||0);
-  s.position={...q,entry,opened:time,stop:q.sl?entry-q.side*q.sl/10000:null,target:q.tp?entry+q.side*q.tp/10000:null};
+  s.position={...q,entry,opened:time,stop:q.sl?entry-q.side*q.sl*pipSize(s.symbol):null,target:q.tp?entry+q.side*q.tp*pipSize(s.symbol):null};
  }
  s.pending=null;
  const p=s.position;
@@ -23,5 +31,5 @@ export function executeBar(s,bar,flatten){
   else if(hit) close(s,p.target,time,'Target');
   else if(flatten) close(s,c+adj,time,flatten);
  }
- const held=s.position; const eq=s.balance+(held?held.side*(c+(held.side<0?s.spread:0)-held.entry)*held.units-(s.fee||0):0);s.peak=Math.max(s.peak,eq);s.drawdown=Math.max(s.drawdown,s.peak-eq);
+ const held=s.position; const eq=s.balance+(held?grossUsd(held,c+(held.side<0?s.spread:0),s.symbol)-(s.fee||0):0);s.peak=Math.max(s.peak,eq);s.drawdown=Math.max(s.drawdown,s.peak-eq);
 }

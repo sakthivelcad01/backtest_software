@@ -13,7 +13,7 @@ function list(id,items,label,path){
  if(!items.length)ul.textContent='No saved work yet.';
 }
 (async()=>{const response=await fetch('/recent');if(!response.ok)throw Error('Unable to read saved work');const data=await response.json();
- list('sessions',data.sessions,s=>'AUD/USD · '+date(s.day)+' · '+usd(s.balance),'/#session=');
- list('runs',data.runs,r=>date(r.start)+' – '+date(r.end)+' · '+r.trades+' trades · '+usd(r.net),'/tester#');
+ list('sessions',data.sessions,s=>(s.symbol||'AUDUSD')+' · '+date(s.day)+' · '+usd(s.balance),'/#session=');
+ list('runs',data.runs,r=>(r.symbol||'AUDUSD')+' · '+date(r.start)+' – '+date(r.end)+' · '+r.trades+' trades · '+usd(r.net),'/tester#');
 })().catch(e=>document.getElementById('message').textContent=e.message);
 </script></html>

@@ -4,23 +4,36 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 const dataDir=fileURLToPath(new URL('./HistData_M1/',import.meta.url));
-const archives=readdirSync(dataDir).filter(n=>/^HISTDATA_COM_ASCII_AUDUSD_M1\d{4}(\d{2})?\.zip$/i.test(n)).sort();
-export const periods=archives.map(n=>n.match(/M1(\d+)\.zip/i)[1]);
+const catalog=new Map();
+for(const name of readdirSync(dataDir).sort()){
+ const m=/^HISTDATA_COM_ASCII_([A-Z]{6})_M1(\d{4}(?:\d{2})?)\.zip$/i.exec(name);
+ if(!m)continue;
+ const symbol=m[1].toUpperCase();
+ if(!catalog.has(symbol))catalog.set(symbol,new Map());
+ catalog.get(symbol).set(m[2],name);
+}
+export const symbols=[...catalog.keys()];
+export function periodsFor(symbol='AUDUSD'){
+ check(catalog.has(symbol),'Unknown symbol');
+ return [...catalog.get(symbol).keys()];
+}
 export function* strategyBars(config, sources){
+ const symbol=config.symbol??'AUDUSD',periods=periodsFor(symbol);
  const first=periods.findIndex(p=>config.from.slice(0,p.length)<=p);
  check(first>=0,'No archive covers the selected range');
  for(const period of periods.slice(Math.max(0,first-1))){
   if(period>config.to.slice(0,period.length))break;
-  const name=archives[periods.indexOf(period)];
+  const name=catalog.get(symbol).get(period);
   sources.push({name,sha256:createHash('sha256').update(readFileSync(join(dataDir,name))).digest('hex')});
-  for(const [day,bars] of market(period))if(day<=config.to)yield* bars;
+  for(const [day,bars] of market(period,symbol))if(day<=config.to)yield* bars;
  }
 }
 let cachedPeriod, days;
-export function market(period){
+export function market(period,symbol='AUDUSD'){
+ const periods=periodsFor(symbol),cacheKey=symbol+period;
  if(!periods.includes(period)) throw Error('Unknown archive');
- if(period!==cachedPeriod){
-  const path=join(dataDir,archives[periods.indexOf(period)]);
+ if(cacheKey!==cachedPeriod){
+  const path=join(dataDir,catalog.get(symbol).get(period));
   const entry=execFileSync(process.platform==='win32'?'tar':'bsdtar',['-tf',path],{encoding:'utf8'}).split(/\r?\n/).find(n=>/\.csv$/i.test(n));
   const raw=execFileSync(process.platform==='win32'?'tar':'bsdtar',['-xOf',path,entry],{encoding:'utf8',maxBuffer:96*1024*1024});
   const next=new Map();
@@ -34,7 +47,7 @@ export function market(period){
    const bars=next.get(day);
    if(!bars.length||bars.at(-1)[0]<stamp) bars.push([stamp,...prices]);
   }
-  days=next;cachedPeriod=period;
+  days=next;cachedPeriod=cacheKey;
  }
  return days;
 }

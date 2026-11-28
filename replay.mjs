@@ -1,17 +1,22 @@
+import {identity,account} from './auth.mjs';
+import {beginRange,advanceRange} from './range.mjs';
 import {newGuest,guestPage,guestFor,leave} from './guests.mjs';
-import {executeBar} from './execution.mjs';
+import {executeBar,pipSize,grossUsd} from './execution.mjs';
 import {validate} from './strategy.mjs';
-import {market,periods} from './market.mjs';
+import {market,periodsFor,symbols} from './market.mjs';
 import {compilePine} from './pine.mjs';
 import {Worker} from 'node:worker_threads';
 import http from 'node:http';
 import {spawn} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
+for(const file of ['.env','.env.server','.env.client']){
+ if(existsSync(file))process.loadEnvFile(file);
+}
 const page=readFileSync('replay.html');
 const publicMode=process.env.REPLAY_PUBLIC==='1';
 const publicOrigin=publicMode?new URL(process.env.REPLAY_ORIGIN).origin:null;
@@ -19,14 +24,26 @@ const localDb=publicMode?null:new DatabaseSync(process.env.REPLAY_DB || 'replay.
 localDb?.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
 localDb?.exec('CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, state TEXT NOT NULL)');
 localDb?.exec('CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, result TEXT NOT NULL)');
+const accountMarkup=readFileSync('account.html','utf8');
+function prepareOwners(db){
+ for(const table of ['runs','sessions']){
+  if(!db.prepare('PRAGMA table_info('+table+')').all().some(c=>c.name==='owner'))db.exec("ALTER TABLE "+table+" ADD COLUMN owner TEXT NOT NULL DEFAULT ''");
+ }
+}
+if(localDb)prepareOwners(localDb);
 function check(ok,msg){if(!ok) throw Error(msg)}
 function snapshot(s){
- const bars=market(s.period).get(s.day);
+ if(s.chart){
+  const {chart,next,...state}=s,last=chart.at(-1)[4],p=s.position;
+  return {...state,bars:chart,done:!next,equity:s.balance+(p?grossUsd(p,last+(p.side<0?s.spread:0),s.symbol):0)};
+ }
+ const bars=market(s.period,s.symbol).get(s.day);
  const last=bars[s.i][4],p=s.position;
- return {...s,bars:bars.slice(Math.max(0,s.i-79),s.i+1),done:s.i===bars.length-1,equity:s.balance+(p?p.side*(last+(p.side<0?s.spread:0)-p.entry)*p.units:0)};
+ return {...s,bars:bars.slice(Math.max(0,s.i-79),s.i+1),done:s.i===bars.length-1,equity:s.balance+(p?grossUsd(p,last+(p.side<0?s.spread:0),s.symbol):0)};
 }
 function advance(s){
- const bars=market(s.period).get(s.day);
+ if(s.chart)return advanceRange(s);
+ const bars=market(s.period,s.symbol).get(s.day);
  check(s.i+1<bars.length,'Session finished');
  executeBar(s,bars[++s.i],s.i===bars.length-1?'End of day':null);
 }
@@ -57,26 +74,39 @@ const server=http.createServer(async(req,res)=>{
   if(!publicMode&&req.method==='POST'&&req.headers.origin&&req.headers.origin!=='null'&&req.headers.origin!=='http://'+host)throw Object.assign(Error('Invalid origin'),{status:403});
   const url=new URL(req.url,'http://localhost'),path=url.pathname;
   res.setHeader('Cache-Control','no-store');
+  const user=identity(req),owner=user?.owner||'';
+  if(path.startsWith('/auth/')){
+   res.setHeader('Content-Type','application/json');
+   return res.end(JSON.stringify(await account(req,res,path,publicMode&&publicOrigin.startsWith('https:'))));
+  }
+  const withAccount=html=>String(html).replace('</header>',()=>accountMarkup+'</header>');
+  if(req.method==='GET'&&path==='/client-config'){
+   res.setHeader('Content-Type','application/json');
+   return res.end(JSON.stringify({
+    SUPABASE_URL:process.env.SUPABASE_URL||'',
+    SUPABASE_PUBLISHABLE_KEY:process.env.SUPABASE_PUBLISHABLE_KEY||''
+   }));
+  }
   if(!publicMode&&req.method==='GET'&&path==='/local-status'){
    res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({app:'Replay Desk',mode:'local'}));
   }
   if(!publicMode&&req.method==='GET'&&path==='/workspace'){
-   res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(readFileSync('workspace.html'));
+   res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(withAccount(readFileSync('workspace.html')));
   }
   if(!publicMode&&req.method==='GET'&&path==='/recent'){
-   const sessions=localDb.prepare("SELECT id,json_extract(state,'$.day') day,json_extract(state,'$.balance') balance FROM sessions ORDER BY rowid DESC LIMIT 100").all();
-   const runs=localDb.prepare("SELECT id,json_extract(result,'$.config.from') start,json_extract(result,'$.config.to') end,json_extract(result,'$.net') net,json_array_length(result,'$.trades') trades FROM runs ORDER BY rowid DESC LIMIT 100").all();
+   const sessions=localDb.prepare("SELECT id,json_extract(state,'$.symbol') symbol,json_extract(state,'$.day') day,json_extract(state,'$.balance') balance FROM sessions WHERE owner=? ORDER BY rowid DESC LIMIT 100").all(owner);
+   const runs=localDb.prepare("SELECT id,json_extract(result,'$.config.symbol') symbol,json_extract(result,'$.config.from') start,json_extract(result,'$.config.to') end,json_extract(result,'$.net') net,json_array_length(result,'$.trades') trades FROM runs WHERE owner=? ORDER BY rowid DESC LIMIT 100").all(owner);
    res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({sessions,runs}));
   }
   const render=html=>publicMode?guestPage(String(html),newGuest()):String(html).replace("</header>",'<a style="color:#cdb4ff" href="/workspace">Saved work</a></header>');
-  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(render(page))}
+  if(req.method==='GET'&&path==='/'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(withAccount(render(page)))}
   const send=x=>{res.setHeader('Content-Type','application/json');res.setHeader('Cache-Control','no-store');res.end(JSON.stringify(x))};
-  if(req.method==='GET'&&path==='/tester'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(render(readFileSync('tester.html','utf8').replace('/* SHARED_PINE_COMPILER */',()=>readFileSync('pine.mjs','utf8').replace(/^export /,''))))}
+  if(req.method==='GET'&&path==='/tester'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(withAccount(render(readFileSync('tester.html','utf8').replace('/* SHARED_PINE_COMPILER */',()=>readFileSync('pine.mjs','utf8').replace(/^export /,'')))))}
   const token=req.headers['x-replay-guest'];
   if(publicMode&&req.method==='POST'&&path==='/leave'){leave(token);return send({ok:true})}
   const guest=publicMode?guestFor(token):null,db=guest?.db||localDb;
   if(req.method==='GET'&&['/run','/trade-chart'].includes(path)){
-   const row=db.prepare('SELECT result FROM runs WHERE id=?').get(url.searchParams.get('id'));if(!row)throw Object.assign(Error('Unknown run'),{status:404});const run=JSON.parse(row.result);
+   const row=db.prepare('SELECT result FROM runs WHERE id=? AND owner=?').get(url.searchParams.get('id'),owner);if(!row)throw Object.assign(Error('Unknown run'),{status:404});const run=JSON.parse(row.result);
    if(path==='/trade-chart'){
     const index=url.searchParams.get('index');
     check(/^\d+$/.test(index)&&Number(index)<run.trades.length,'Unknown trade');
@@ -84,10 +114,12 @@ const server=http.createServer(async(req,res)=>{
    }
    return send(run);
   }
-  if(req.method==='GET'&&path==='/periods') return send(periods);
-  if(req.method==='GET'&&path==='/days') return send([...market(url.searchParams.get('period'))].filter(([,bars])=>bars.length>=2).map(([day])=>day));
+  if(req.method==='GET'&&path==='/symbols')return send(symbols);
+  const selected=url.searchParams.get('symbol')??'AUDUSD';
+  if(req.method==='GET'&&path==='/periods') return send(periodsFor(selected));
+  if(req.method==='GET'&&path==='/days') return send([...market(url.searchParams.get('period'),selected)].filter(([,bars])=>bars.length>=2).map(([day])=>day));
   if(req.method==='GET'&&path==='/session'){
-   const row=db.prepare('SELECT state FROM sessions WHERE id=?').get(url.searchParams.get('id'));if(!row)throw Object.assign(Error('Unknown session'),{status:404});return send(snapshot(JSON.parse(row.state)));
+   const row=db.prepare('SELECT state FROM sessions WHERE id=? AND owner=?').get(url.searchParams.get('id'),owner);if(!row)throw Object.assign(Error('Unknown session'),{status:404});return send(snapshot(JSON.parse(row.state)));
   }
   check(req.method==='POST'&&['/session','/run'].includes(path)&&req.headers['content-type']==='application/json','Unknown request');
   let bytes=0;const chunks=[];for await(const chunk of req){bytes+=chunk.length;if(bytes>65536)throw Object.assign(Error('Request exceeds 64 KiB'),{status:413});chunks.push(chunk)}
@@ -97,17 +129,19 @@ const server=http.createServer(async(req,res)=>{
    if(Object.hasOwn(a,'pineSource')){check(typeof a.pineSource==='string','Invalid Pine source');Object.assign(a,compilePine(a.pineSource))}
    validate(a);
    const result=await backtest(a,undefined,guest?.controller.signal);
-   Object.assign(result,{id:randomUUID(),engine:'1.1',config:a});
-   db.prepare('INSERT INTO runs VALUES(?,?)').run(result.id,JSON.stringify(result));
+   Object.assign(result,{id:randomUUID(),engine:'1.2',config:a});
+   db.prepare('INSERT INTO runs(id,result,owner) VALUES(?,?,?)').run(result.id,JSON.stringify(result),owner);
    return send(result);
   }
   if(a.action==='new'){
-   const bars=market(a.period).get(a.day);
-   check(bars?.length>=2&&Number.isFinite(a.balance)&&a.balance>0&&Number.isFinite(a.spread)&&a.spread>=0,'Check session settings');
-   s={id:randomUUID(),version:0,period:a.period,day:a.day,i:Math.min(29,bars.length-2),balance:a.balance,initial:a.balance,spread:a.spread/10000,peak:a.balance,drawdown:0,trades:[],pending:null,position:null};
-   db.prepare('INSERT INTO sessions VALUES(?,?)').run(s.id,JSON.stringify(s));
+   const range=a.from!==undefined||a.to!==undefined;
+   const bars=range?null:market(a.period,a.symbol).get(a.day);
+   check((range||bars?.length>=2)&&Number.isFinite(a.balance)&&a.balance>0&&Number.isFinite(a.spread)&&a.spread>=0,'Check session settings');
+   s={id:randomUUID(),version:0,symbol:a.symbol??'AUDUSD',period:a.period,day:a.day,i:range?0:Math.min(29,bars.length-2),balance:a.balance,initial:a.balance,spread:a.spread*pipSize(a.symbol),peak:a.balance,drawdown:0,trades:[],pending:null,position:null};
+   if(range){Object.assign(s,{from:a.from,to:a.to,minutes:a.minutes??1});beginRange(s)}
+   db.prepare('INSERT INTO sessions(id,state,owner) VALUES(?,?,?)').run(s.id,JSON.stringify(s),owner);
   }else{
-   const row=db.prepare('SELECT state FROM sessions WHERE id=?').get(a.id);if(!row)throw Object.assign(Error('Unknown session'),{status:404});s=JSON.parse(row.state);
+   const row=db.prepare('SELECT state FROM sessions WHERE id=? AND owner=?').get(a.id,owner);if(!row)throw Object.assign(Error('Unknown session'),{status:404});s=JSON.parse(row.state);
    if(s.version!==a.version)throw Object.assign(Error('Session changed. Reload the page.'),{status:409});
    if(a.action==='step') advance(s);
    else{

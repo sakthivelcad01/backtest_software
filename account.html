@@ -1,0 +1,27 @@
+<div id="accountBar"><button type="button" data-auth="login">Sign in</button> <button type="button" data-auth="signup">Sign up</button></div>
+<dialog id="accountDialog"><form id="accountForm"><h2 id="accountHeading"></h2><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" required></label><p id="accountMessage" role="status"></p><button id="accountSubmit">Continue</button> <button type="button" id="accountCancel">Cancel</button></form></dialog>
+<style>#accountBar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}header:has(#accountBar){flex-wrap:wrap}#accountDialog{width:min(360px,90vw);box-sizing:border-box;color:#292333;background:#fff;border:1px solid #c9bed3;border-radius:12px;padding:20px}#accountDialog::backdrop{background:#251c3280}#accountDialog label{display:grid;margin:12px 0;color:#53435f}#accountDialog input{width:100%;box-sizing:border-box;color:#292333;background:white}</style>
+<script>
+(()=>{
+ const bar=document.getElementById('accountBar'),dialog=document.getElementById('accountDialog'),form=document.getElementById('accountForm'),msg=document.getElementById('accountMessage');
+ let mode;
+ async function request(action,data){const r=await fetch('/auth/'+action,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{});const result=await r.json();if(!r.ok)throw Error(result.error);return result}
+ function resetPage(){
+  try{window.localStorage.removeItem('replaySession')}catch{}
+  location.replace(location.pathname)
+ }
+ bar.onclick=async event=>{
+  const action=event.target.dataset.auth;if(!action)return;
+  if(action==='logout'){try{await request('logout',{});resetPage()}catch(e){alert(e.message)}return}
+  mode=action;form.reset();msg.textContent='';document.getElementById('accountHeading').textContent=action==='signup'?'Create account':'Sign in';form.elements.password.autocomplete=action==='signup'?'new-password':'current-password';dialog.showModal();
+ };
+ document.getElementById('accountCancel').onclick=()=>dialog.close();
+ form.onsubmit=async e=>{
+  e.preventDefault();const submit=document.getElementById('accountSubmit');submit.disabled=true;msg.textContent='';
+  try{const result=await request(mode,{email:form.elements.email.value,password:form.elements.password.value});form.elements.password.value='';
+  if(result.confirm){msg.textContent='Check your email to confirm your account, then sign in.'}else resetPage()}
+  catch(error){msg.textContent=error.message}finally{submit.disabled=false}
+ };
+ request('me').then(({email})=>{if(email){const label=document.createElement('span'),button=document.createElement('button');label.textContent=email;button.textContent='Sign out';button.dataset.auth='logout';bar.replaceChildren(label,button)}}).catch(()=>{});
+})();
+</script>

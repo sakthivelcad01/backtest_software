@@ -22,7 +22,7 @@ export function guestFor(token){
  guest.last=Date.now();
  if(!guest.db){
   guest.db=new DatabaseSync(':memory:');
-  guest.db.exec('CREATE TABLE sessions(id TEXT PRIMARY KEY,state TEXT NOT NULL); CREATE TABLE runs(id TEXT PRIMARY KEY,result TEXT NOT NULL)');
+  guest.db.exec('CREATE TABLE sessions(id TEXT PRIMARY KEY,state TEXT NOT NULL,owner TEXT NOT NULL); CREATE TABLE runs(id TEXT PRIMARY KEY,result TEXT NOT NULL,owner TEXT NOT NULL)');
  }
  return guest;
 }
