@@ -1,11 +1,14 @@
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
-import {readFileSync,readdirSync} from 'node:fs';
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 const dataDir=fileURLToPath(new URL('./HistData_M1/',import.meta.url));
-const catalog=new Map();
-for(const name of readdirSync(dataDir).sort()){
+const demoSymbol='Synthetic AUDUSD';
+const demoFile='synthetic-audusd.txt';
+const demoPath=fileURLToPath(new URL(demoFile,import.meta.url));
+const catalog=new Map([[demoSymbol,new Map([['202611',demoFile]])]]);
+for(const name of (existsSync(dataDir)?readdirSync(dataDir).sort():[])){
  const m=/^HISTDATA_COM_ASCII_([A-Z]{6})_M1(\d{4}(?:\d{2})?)\.zip$/i.exec(name);
  if(!m)continue;
  const symbol=m[1].toUpperCase();
@@ -24,7 +27,7 @@ export function* strategyBars(config, sources){
  for(const period of periods.slice(Math.max(0,first-1))){
   if(period>config.to.slice(0,period.length))break;
   const name=catalog.get(symbol).get(period);
-  sources.push({name,sha256:createHash('sha256').update(readFileSync(join(dataDir,name))).digest('hex')});
+  sources.push({name,sha256:createHash('sha256').update(readFileSync(symbol===demoSymbol?demoPath:join(dataDir,name))).digest('hex')});
   for(const [day,bars] of market(period,symbol))if(day<=config.to)yield* bars;
  }
 }
@@ -34,8 +37,11 @@ export function market(period,symbol='AUDUSD'){
  if(!periods.includes(period)) throw Error('Unknown archive');
  if(cacheKey!==cachedPeriod){
   const path=join(dataDir,catalog.get(symbol).get(period));
-  const entry=execFileSync(process.platform==='win32'?'tar':'bsdtar',['-tf',path],{encoding:'utf8'}).split(/\r?\n/).find(n=>/\.csv$/i.test(n));
-  const raw=execFileSync(process.platform==='win32'?'tar':'bsdtar',['-xOf',path,entry],{encoding:'utf8',maxBuffer:96*1024*1024});
+  function archiveText(){
+   const entry=execFileSync(process.platform==='win32'?'tar':'bsdtar',['-tf',path],{encoding:'utf8'}).split(/\r?\n/).find(n=>/\.csv$/i.test(n));
+   return execFileSync(process.platform==='win32'?'tar':'bsdtar',['-xOf',path,entry],{encoding:'utf8',maxBuffer:96*1024*1024});
+  }
+  const raw=symbol===demoSymbol?readFileSync(demoPath,'utf8'):archiveText();
   const next=new Map();
   for(const line of raw.split(/\r?\n/)){
    const [stamp,...fields]=line.trim().split(';');

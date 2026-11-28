@@ -17,9 +17,9 @@ test('completed crossover enters next open and reconciles costs',()=>{
 test('unsupported Pine reports the source line',()=>{
  assert.throws(()=>compilePine(source+'\nplot(close)'),/Line 6/);
 });
-test('worker reads local AUDUSD archives and returns a reproducible ledger',async()=>{
+test('worker reads bundled synthetic AUDUSD candles and returns a reproducible ledger',async()=>{
  async function run(){
-  const worker=new Worker(new URL('./run-worker.mjs',import.meta.url),{workerData:{...config,minutes:5,sl:10,tp:20}});
+  const worker=new Worker(new URL('./run-worker.mjs',import.meta.url),{workerData:{...config,symbol:"Synthetic AUDUSD",minutes:5,sl:10,tp:20}});
   return await new Promise((resolve,reject)=>{worker.once('message',resolve);worker.once('error',reject);worker.once('exit',()=>reject(Error('Missing result')))});
  }
  const first=await run();

@@ -2,3 +2,5 @@
 !Dockerfile
 !*.mjs
 !*.html
+
+!synthetic-audusd.txt

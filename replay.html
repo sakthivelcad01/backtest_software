@@ -55,8 +55,8 @@ el('start').onclick=()=>{pause();act({action:'new',symbol:el('symbol').value,fro
 el('next').onclick=()=>{pause();act({action:'step'})};
 el('play').onclick=async()=>{if(playing)return pause();playing=true;el('play').textContent='Pause';async function tick(){if(!playing)return;await act({action:'step'});if(playing)timer=setTimeout(tick,+el('speed').value)}tick()};
 for(const [id,side] of [['buy',1],['sell',-1],['close',0]])el(id).onclick=()=>{pause();act({action:'order',side,units:+el('units').value,sl:+el('sl').value,tp:+el('tp').value})};
-(async()=>{options('symbol',await api('/symbols'));el('symbol').value='AUDUSD';
- async function choose(){const symbol=el('symbol').value;el('start').disabled=true;el('instrument').textContent=symbol;const periods=await api('/periods?symbol='+symbol);if(symbol!==el('symbol').value)return;const days=await api('/days?symbol='+symbol+'&period='+periods.at(-1));if(symbol!==el('symbol').value)return;if(!el('from').value){el('from').value=formatDate(days[0]);el('to').value=formatDate(days.at(-1))}el('start').disabled=false}
+(async()=>{options('symbol',await api('/symbols'));el('symbol').value='Synthetic AUDUSD';
+ async function choose(){const symbol=el('symbol').value;el('start').disabled=true;el('instrument').textContent=symbol;const periods=await api('/periods?symbol='+symbol);if(symbol!==el('symbol').value)return;const days=await api('/days?symbol='+symbol+'&period='+periods.at(-1));if(symbol!==el('symbol').value)return;{el('from').value=formatDate(days[0]);el('to').value=formatDate(days.at(-1))}el('start').disabled=false}
  el('symbol').onchange=()=>choose().catch(e=>el('msg').textContent=e.message);await choose();const id=rememberedSession();if(id){s=await api('/session?id='+encodeURIComponent(id));render()}})().catch(e=>el('msg').textContent=e.message);
 </script></html>
 
